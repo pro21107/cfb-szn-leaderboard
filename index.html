@@ -88,6 +88,7 @@
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex gap-1.5 py-2 overflow-x-auto">
         <button id="tabBtn-scoreboard" onclick="switchTab('scoreboard')" class="tab-btn active px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wide whitespace-nowrap">Live Scoreboard</button>
         <button id="tabBtn-season" onclick="switchTab('season')" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wide text-slate-400 whitespace-nowrap">Season</button>
+        <button id="tabBtn-postszn" onclick="switchTab('postszn')" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wide text-slate-400 whitespace-nowrap">Post SZN</button>
         <button id="tabBtn-draft" onclick="switchTab('draft')" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wide text-slate-400 whitespace-nowrap">Draft Results</button>
         <button id="tabBtn-history" onclick="switchTab('history')" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wide text-slate-400 whitespace-nowrap">League History</button>
       </div>
@@ -214,7 +215,7 @@
       <section class="bg-slate-900/60 border border-slate-800 rounded-xl overflow-hidden shadow-2xl">
         <div class="p-5 border-b border-slate-800 bg-slate-900/90">
           <h2 class="text-lg font-bold text-white">Season Standings</h2>
-          <p class="text-xs text-slate-400">Total points banked across the season</p>
+          <p class="text-xs text-slate-400">Regular season + Post SZN = Overall</p>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse">
@@ -222,11 +223,13 @@
               <tr class="text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-slate-950/40 border-b border-slate-800">
                 <th class="py-3.5 px-4 text-center w-20">Rank</th>
                 <th class="py-3.5 px-6">Owner</th>
-                <th class="py-3.5 px-6 text-right">Total Points</th>
+                <th class="py-3.5 px-6 text-right">Regular SZN</th>
+                <th class="py-3.5 px-6 text-right">Post SZN</th>
+                <th class="py-3.5 px-6 text-right">Overall</th>
               </tr>
             </thead>
             <tbody id="standingsBody" class="divide-y divide-slate-800/60 text-sm">
-              <tr><td colspan="3" class="py-12 text-center text-slate-500">Loading season standings…</td></tr>
+              <tr><td colspan="5" class="py-12 text-center text-slate-500">Loading season standings…</td></tr>
             </tbody>
           </table>
         </div>
@@ -277,6 +280,19 @@
               </table>
             </div>
           </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ============ TAB: POST SZN ============ -->
+    <div id="view-postszn" class="hidden space-y-8">
+      <section class="bg-slate-900/60 border border-slate-800 rounded-xl overflow-hidden shadow-2xl">
+        <div class="p-5 border-b border-slate-800 bg-slate-900/90">
+          <h2 class="text-lg font-bold text-white">Post SZN Leaderboard</h2>
+          <p class="text-xs text-slate-400">Conference championship weekend, bowls, and the College Football Playoff</p>
+        </div>
+        <div id="postSznBody" class="divide-y divide-slate-800/60">
+          <div class="py-12 text-center text-slate-500 text-sm">Loading Post SZN…</div>
         </div>
       </section>
     </div>
@@ -350,6 +366,7 @@
       leaderboard: [],
       bestWins: [],
       standings: [],
+      postSzn: [],
       matchups: [],
       payouts: [],
       statusFilter: "ALL",
@@ -385,7 +402,7 @@
     }
 
     // ---------- tabs ----------
-    const TABS = ["scoreboard", "season", "draft", "history"];
+    const TABS = ["scoreboard", "season", "postszn", "draft", "history"];
     function switchTab(tab) {
       state.activeTab = tab;
       TABS.forEach(t => {
@@ -395,6 +412,7 @@
         btn.classList.toggle("text-slate-400", t !== tab);
       });
       if (tab === "season" && !state.trendLoaded) loadTrendData();
+      if (tab === "postszn") renderPostSzn();
       if (tab === "draft") renderDraft();
     }
 
@@ -439,6 +457,7 @@
         state.leaderboard = data.leaderboard || [];
         state.bestWins = data.bestWins || [];
         state.standings = data.standings || [];
+        state.postSzn = data.postSzn || [];
         state.matchups = data.matchups || [];
         state.payouts = data.payouts || [];
 
@@ -455,6 +474,7 @@
         populateOwnerFilter();
         renderMatchups();
         renderStandings();
+        renderPostSzn();
         renderPayouts();
         updateStats();
         if (state.activeTab === "draft") renderDraft();
@@ -694,16 +714,77 @@
       const tbody = document.getElementById("standingsBody");
       if (!tbody) return;
       if (!state.standings.length) {
-        tbody.innerHTML = '<tr><td colspan="3" class="py-8 text-center text-slate-500">No season standings recorded yet.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-slate-500">No season standings recorded yet.</td></tr>';
         return;
       }
-      tbody.innerHTML = state.standings.map((s, i) =>
-        '<tr class="hover:bg-slate-800/40 transition' + (i === 0 ? " gold-row" : "") + '">' +
+      tbody.innerHTML = state.standings.map((s, i) => {
+        // Historical week views have no Post SZN split (postPts null).
+        const regular = (s.regularPts === null || s.regularPts === undefined) ? s.totalPts : s.regularPts;
+        const post = (s.postPts === null || s.postPts === undefined)
+          ? '<span class="text-slate-600">—</span>'
+          : '<span class="' + (s.postPts > 0 ? "text-emerald-400" : "text-slate-500") + '">' + s.postPts + "</span>";
+        return '<tr class="hover:bg-slate-800/40 transition' + (i === 0 ? " gold-row" : "") + '">' +
           '<td class="py-4 px-4 text-center font-mono font-bold ' + (i === 0 ? "text-amber-300" : "text-slate-400") + '">' + (i === 0 ? '<i class="fa-solid fa-crown mr-1"></i>' : "") + (i + 1) + "</td>" +
           '<td class="py-4 px-6 font-semibold ' + (i === 0 ? "text-amber-200" : "text-white") + '">' + esc(s.owner) + "</td>" +
+          '<td class="py-4 px-6 text-right font-mono text-slate-300">' + regular + "</td>" +
+          '<td class="py-4 px-6 text-right font-mono font-bold">' + post + "</td>" +
           '<td class="py-4 px-6 text-right font-mono font-bold text-amber-400">' + s.totalPts + "</td>" +
-        "</tr>"
-      ).join("");
+        "</tr>";
+      }).join("");
+    }
+
+    // ---------- Post SZN leaderboard ----------
+    const POST_BADGES = {
+      confChampGame: { label: "Conf Champ Game", cls: "bg-slate-800 text-slate-300 border-slate-700" },
+      p4Champ:       { label: "P4 Champ",        cls: "bg-amber-500/15 text-amber-300 border-amber-500/40" },
+      g5Champ:       { label: "G5 Champ",        cls: "bg-emerald-500/10 text-emerald-300 border-emerald-500/30" },
+      bowlWin:       { label: "Bowl Win",        cls: "bg-sky-500/10 text-sky-300 border-sky-500/30" },
+      cfpBirth:      { label: "CFP",             cls: "bg-amber-400 text-black border-amber-400" },
+      r1Win:         { label: "CFP R1 Win",      cls: "bg-amber-500/15 text-amber-300 border-amber-500/40" },
+      qfWin:         { label: "CFP QF Win",      cls: "bg-amber-500/15 text-amber-300 border-amber-500/40" },
+      sfWin:         { label: "CFP SF Win",      cls: "bg-amber-500/15 text-amber-300 border-amber-500/40" },
+      champion:      { label: "National Champion", cls: "bg-amber-400 text-black border-amber-400" }
+    };
+    function renderPostSzn() {
+      const body = document.getElementById("postSznBody");
+      if (!body) return;
+      const rows = state.postSzn || [];
+      if (!rows.length) {
+        body.innerHTML = '<div class="py-12 text-center text-slate-500 text-sm">No Post SZN data yet.</div>';
+        return;
+      }
+      // Group teams by owner; rank owners by postseason points.
+      const byOwner = {};
+      rows.forEach(r => {
+        if (!byOwner[r.owner]) byOwner[r.owner] = { owner: r.owner, total: 0, teams: [] };
+        byOwner[r.owner].total += Number(r.points) || 0;
+        if ((Number(r.points) || 0) > 0) byOwner[r.owner].teams.push(r);
+      });
+      const owners = Object.values(byOwner).sort((a, b) => b.total - a.total);
+      body.innerHTML = owners.map((o, i) => {
+        const teams = o.teams.slice().sort((a, b) => b.points - a.points);
+        const teamRows = teams.length ? teams.map(t => {
+          const badges = (t.components || []).map(c => {
+            const b = POST_BADGES[c.key] || { label: c.key, cls: "bg-slate-800 text-slate-300 border-slate-700" };
+            return '<span class="text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded border ' + b.cls + '">' +
+              esc(b.label) + ' +' + c.pts + "</span>";
+          }).join(" ");
+          return '<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2">' +
+            '<span class="font-semibold text-slate-100 min-w-36">' + esc(t.team) + "</span>" +
+            '<span class="flex flex-wrap gap-1.5">' + badges + "</span>" +
+            '<span class="ml-auto font-mono font-bold text-amber-400">' + t.points + "</span>" +
+          "</div>";
+        }).join("") : '<div class="py-2 text-sm text-slate-500">No postseason points yet.</div>';
+        return '<div class="px-5 sm:px-6 py-4' + (i === 0 && o.total > 0 ? " gold-row" : "") + '">' +
+          '<div class="flex items-baseline gap-3">' +
+            '<span class="font-mono font-bold ' + (i === 0 && o.total > 0 ? "text-amber-300" : "text-slate-400") + '">' +
+              (i === 0 && o.total > 0 ? '<i class="fa-solid fa-crown mr-1"></i>' : "") + (i + 1) + "</span>" +
+            '<span class="text-base font-bold ' + (i === 0 && o.total > 0 ? "text-amber-200" : "text-white") + '">' + esc(o.owner) + "</span>" +
+            '<span class="ml-auto font-mono text-lg font-bold text-amber-400">' + o.total + "</span>" +
+          "</div>" +
+          '<div class="mt-1 divide-y divide-slate-800/40">' + teamRows + "</div>" +
+        "</div>";
+      }).join("");
     }
 
     // ---------- payout ledger: final weeks + $200 buy-in net positions ----------
